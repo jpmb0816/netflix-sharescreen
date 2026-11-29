@@ -13,9 +13,10 @@ using Microsoft.Win32;
 static class Program {
     [STAThread]
     static int Main(string[] args) {
-        // Uninstall.exe always uninstalls, even when double-clicked without arguments.
-        bool un = Array.Exists(args, a => a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) ||
-            Path.GetFileName(Application.ExecutablePath).Equals("Uninstall.exe", StringComparison.OrdinalIgnoreCase);
+        // Uninstall.exe uninstalls (even when double-clicked) unless started with /modify from Settings.
+        bool modify = Array.Exists(args, a => a.Equals("/modify", StringComparison.OrdinalIgnoreCase));
+        bool un = !modify && (Array.Exists(args, a => a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) ||
+            Path.GetFileName(Application.ExecutablePath).Equals("Uninstall.exe", StringComparison.OrdinalIgnoreCase));
         bool quiet = Array.Exists(args, a => a.Equals("/quiet", StringComparison.OrdinalIgnoreCase));
         if (quiet) {
             try { if (un) Installer.Uninstall(false, null); else Installer.Install(true, null); }
@@ -98,7 +99,8 @@ static class Installer {
             k.SetValue("HelpLink", AppInfo.GitHub);
             k.SetValue("UninstallString", "\"" + Uninst + "\" /uninstall");
             k.SetValue("QuietUninstallString", "\"" + Uninst + "\" /uninstall /quiet");
-            k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            k.SetValue("ModifyPath", "\"" + Uninst + "\" /modify");
+            k.SetValue("NoModify", 0, RegistryValueKind.DWord);
             k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             k.SetValue("EstimatedSize", 60, RegistryValueKind.DWord);
         }
@@ -145,6 +147,8 @@ static class Installer {
 class SetupForm : ModernForm {
     enum Mode { Install, Update, Installed, Downgrade, Uninstall }
     Mode mode;
+    Mode? backMode; // set when Uninstall was chosen from the maintenance page
+    OptionCard cardMain, cardRemove;
     readonly string installed;
     public bool Removed;
     int stage; // 0 = welcome, 1 = working, 2 = done
@@ -197,25 +201,38 @@ class SetupForm : ModernForm {
 
     void ShowPage(Panel p) { welcome.Visible = p == welcome; progress.Visible = p == progress; done.Visible = p == done; }
 
+    bool Maintenance { get { return mode == Mode.Update || mode == Mode.Installed || mode == Mode.Downgrade; } }
+
+    // Shown when already installed: choose Repair / Update / Replace, or Uninstall.
+    void BuildMaintenance() {
+        string head = installed == "0.0.0" ? "A previous install was found. Choose an option:"
+                    : AppInfo.Name + " " + installed + " is already installed. Choose an option:";
+        welcome.Controls.Add(Lbl(head, 10.5f, Theme.Text, 32, 0));
+        string t, d;
+        if (mode == Mode.Installed) { t = "Repair"; d = "Reinstall the app and shortcuts. Your Netflix login is kept."; }
+        else if (mode == Mode.Update) { t = "Update to " + AppInfo.Version; d = "Install the new version. Your Netflix login is kept."; }
+        else { t = "Replace with " + AppInfo.Version; d = "Install this older version over " + installed + "."; }
+        cardMain = new OptionCard(t, d) { Location = new Point(32, 40) };
+        cardRemove = new OptionCard("Uninstall", "Remove Netflix Share and its shortcuts from this PC.") { Location = new Point(32, 106) };
+        cardMain.Click += (s, e) => Choose(true);
+        cardRemove.Click += (s, e) => Choose(false);
+        welcome.Controls.Add(cardMain); welcome.Controls.Add(cardRemove);
+        secondary.Text = "Cancel";
+        Choose(true);
+        ShowPage(welcome);
+    }
+
+    void Choose(bool main) {
+        cardMain.Selected = main; cardRemove.Selected = !main;
+        primary.Text = !main ? "Next" : mode == Mode.Installed ? "Repair" : mode == Mode.Update ? "Update" : "Replace";
+    }
+
     void BuildWelcome() {
-        welcome.Controls.Clear();
-        string msg, prim, sec = "Cancel";
-        switch (mode) {
-            case Mode.Install:
-                msg = "Watch Netflix with friends on Discord, without the black screen."; prim = "Install"; break;
-            case Mode.Update:
-                msg = (installed == "0.0.0" ? "An older or damaged install was found." : "Version " + installed + " is installed.") +
-                    " Update to version " + AppInfo.Version + "?";
-                prim = "Update"; break;
-            case Mode.Installed:
-                msg = AppInfo.Name + " " + installed + " is already installed. Reinstall it to repair, or uninstall it.";
-                prim = "Reinstall"; sec = "Uninstall"; break;
-            case Mode.Downgrade:
-                msg = "A newer version (" + installed + ") is already installed. Continuing will replace it with " + AppInfo.Version + ".";
-                prim = "Install anyway"; break;
-            default:
-                msg = "This will remove Netflix Share and its shortcuts from your PC."; prim = "Uninstall"; break;
-        }
+        welcome.Controls.Clear(); optToggle = null; cardMain = cardRemove = null;
+        if (Maintenance) { BuildMaintenance(); return; }
+        string msg, prim, sec = backMode.HasValue ? "Back" : "Cancel";
+        if (mode == Mode.Install) { msg = "Watch Netflix with friends on Discord, without the black screen."; prim = "Install"; }
+        else { msg = "This will remove Netflix Share and its shortcuts from your PC."; prim = "Uninstall"; }
         welcome.Controls.Add(Lbl(msg, 10.5f, Theme.Text, 32, 0, FontStyle.Regular, 496));
         if (mode == Mode.Uninstall) {
             optToggle = new Toggle("Also delete saved Netflix login", false) { Location = new Point(32, 56) };
@@ -236,7 +253,7 @@ class SetupForm : ModernForm {
     protected override void OnFormClosing(FormClosingEventArgs e) { if (stage == 1) e.Cancel = true; base.OnFormClosing(e); }
 
     void OnSecondary(object sender, EventArgs e) {
-        if (stage == 0 && mode == Mode.Installed) { mode = Mode.Uninstall; BuildWelcome(); return; }
+        if (stage == 0 && backMode.HasValue) { mode = backMode.Value; backMode = null; BuildWelcome(); return; }
         Close();
     }
 
@@ -246,7 +263,8 @@ class SetupForm : ModernForm {
             Close(); return;
         }
         if (stage != 0) return;
-        stage = 1; opt = optToggle.Checked;
+        if (cardRemove != null && cardRemove.Selected) { backMode = mode; mode = Mode.Uninstall; BuildWelcome(); return; }
+        stage = 1; opt = optToggle != null ? optToggle.Checked : Installer.HasDesktopLink;
         bool un = mode == Mode.Uninstall;
         primary.Enabled = false; secondary.Visible = false; CloseBtn.Enabled = false;
         ShowPage(progress);
@@ -274,7 +292,7 @@ class SetupForm : ModernForm {
             doneText.Text = "Netflix Share has been removed from your PC." + (note != null ? "\n\n" + note : "");
         } else {
             doneTitle.Text = mode == Mode.Update ? "Updated to " + AppInfo.Version
-                           : mode == Mode.Installed ? "Reinstalled" : "You're all set";
+                           : mode == Mode.Installed ? "Repaired" : "You're all set";
             doneText.Text = "Open Netflix Share any time from the Start Menu" + (opt ? " or your Desktop." : ".");
             launchToggle.Visible = true; primary.Text = "Finish";
         }

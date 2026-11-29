@@ -17,7 +17,13 @@ Netflix goes black in screenshares when the browser plays video through hardware
 2. Run it and click **Install**. No admin rights are needed.
 3. Open **Netflix Share** from the Desktop or Start Menu. The launcher shows the version, release date and GitHub link. Click **Open Netflix** (or press Enter) and sign in to Netflix the first time.
 
-Running the installer again detects an existing install. It offers **Update** for an older version, **Reinstall** or **Uninstall** for the same version, and warns before replacing a newer version.
+Running the installer again when Netflix Share is already installed opens a maintenance page where you choose:
+- **Repair**: reinstall the same version (fixes missing files or shortcuts)
+- **Update**: when the installed version is older
+- **Replace**: when the installed version is newer
+- **Uninstall**
+
+The same page opens from **Settings → Apps → Netflix Share → Modify**. Your Netflix login is kept when repairing or updating.
 
 If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**. This happens because the installer is not code-signed.
 
@@ -72,4 +78,4 @@ This creates `dist\NetflixShare-Setup.exe` using the C# compiler built into Wind
 
 ## Version
 
-Current version: **1.3.0**, released **November 30, 2026**.
+Current version: **1.4.0**, released **November 30, 2026**.
