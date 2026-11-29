@@ -50,6 +50,7 @@ You'll be asked whether to also delete your saved Netflix login.
 
 - Video is limited to about 720p. Netflix only streams HD/4K with hardware DRM, and that hardware DRM is what causes the black screen.
 - If it's still black, open `chrome://settings/system` in the Netflix window, turn off **Use graphics acceleration when available**, and restart the app.
+- If a shortcut or the installer still shows an old icon after updating, Windows is showing a cached icon. Sign out and back in, or run `ie4uinit.exe -show`.
 
 ## Silent install (optional)
 
