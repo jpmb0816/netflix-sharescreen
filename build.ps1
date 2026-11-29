@@ -25,5 +25,12 @@ $w.Write($png); $w.Close()
 
 # Compile
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $csc /nologo /target:winexe /win32icon:"$ico" /out:"$root\NetflixShare.exe" /r:System.Windows.Forms.dll "$root\src\NetflixShare.cs"
-if ($LASTEXITCODE -eq 0) { "Built: $root\NetflixShare.exe" }
+$dist = "$root\dist"; New-Item -ItemType Directory -Force $dist | Out-Null
+$app = "$env:TEMP\NetflixShare-app.exe"
+& $csc /nologo /target:winexe /win32icon:"$ico" /out:"$app" /r:System.Windows.Forms.dll "$root\src\NetflixShare.cs"
+if ($LASTEXITCODE -ne 0) { throw "App build failed" }
+& $csc /nologo /target:winexe /win32icon:"$ico" /out:"$dist\NetflixShare-Setup.exe" /resource:"$app",app.exe `
+    /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll /r:System.Core.dll "$root\src\Setup.cs"
+if ($LASTEXITCODE -ne 0) { throw "Setup build failed" }
+Remove-Item $app
+"Built: $dist\NetflixShare-Setup.exe"

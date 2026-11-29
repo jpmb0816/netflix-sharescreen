@@ -1,27 +1,36 @@
 # Netflix Share
 
-A small Windows launcher that opens Netflix in its own app window so it shows up in Discord (and other) screenshares instead of a black screen.
+A small Windows app that opens Netflix in its own window so it shows up in Discord (and other) screenshares instead of a black screen.
 
 ## How it works
 
-Netflix goes black in screenshares when the browser plays video through hardware acceleration. Netflix Share opens Netflix in a separate Chrome (or Edge) app window with hardware acceleration turned off, so the window can be captured normally. It uses its own browser profile, so your normal browser isn't affected.
+Netflix goes black in screenshares when the browser plays video through hardware acceleration. Netflix Share opens Netflix in a standalone Chrome (or Edge) app window with hardware acceleration turned off, so the window can be captured normally. It uses its own browser profile, so your normal browser is not affected.
 
 ## Requirements
 
-- Windows 10/11
+- Windows 10 or 11
 - Google Chrome (recommended) or Microsoft Edge
 
 ## Install
 
-1. Download **`NetflixShare.zip`** from the latest [Release](../../releases/latest) and extract it.
-2. Double-click **`install.bat`**.
+1. Download **`NetflixShare-Setup.exe`** from the latest [Release](../../releases/latest).
+2. Run it and click **OK**. No admin rights are needed.
 3. Open **Netflix Share** from the Desktop or Start Menu and sign in to Netflix the first time.
 
-**From source:** clone the repo and run `install.bat`. It builds the app with the C# compiler built into Windows, so nothing else needs to be installed.
+If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**. This happens because the installer is not code-signed.
+
+The installer:
+- installs to `%LOCALAPPDATA%\Programs\NetflixShare`
+- adds Desktop and Start Menu shortcuts
+- registers the app in **Settings → Apps → Installed apps**
+
+## Uninstall
+
+Go to **Settings → Apps → Installed apps → Netflix Share → Uninstall**. You'll be asked whether to also delete your saved Netflix login.
 
 ## Use with Discord
 
-- Share the **Netflix window**, not your whole screen. Discord only sends a window's audio when you share that window.
+- Share the **Netflix Share window**, not your whole screen. Discord only sends a window's audio when you share that window.
 - Set the stream quality to the highest your Discord plan allows.
 
 ## Limitations
@@ -29,15 +38,25 @@ Netflix goes black in screenshares when the browser plays video through hardware
 - Video is limited to about 720p. Netflix only streams HD/4K with hardware DRM, and that hardware DRM is what causes the black screen.
 - If it's still black, open `chrome://settings/system` in the Netflix window, turn off **Use graphics acceleration when available**, and restart the app.
 
-## Uninstall
+## Silent install (optional)
 
-Double-click **`uninstall.bat`**. To also sign out, delete `%LOCALAPPDATA%\NetflixShare`.
+```
+NetflixShare-Setup.exe /quiet
+"%LOCALAPPDATA%\Programs\NetflixShare\Uninstall.exe" /uninstall /quiet
+```
 
-## Project files
+## Build from source
+
+Run in PowerShell:
+
+```
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+This creates `dist\NetflixShare-Setup.exe` using the C# compiler built into Windows, so nothing needs to be installed.
 
 | File | Purpose |
 |---|---|
-| `src/NetflixShare.cs` | Launcher source |
-| `build.ps1` | Builds `NetflixShare.exe` and its icon |
-| `install.ps1` | Installs/uninstalls the app and shortcuts |
-| `install.bat` / `uninstall.bat` | Double-click wrappers |
+| `src/NetflixShare.cs` | The app (launches Netflix in a screenshare-friendly window) |
+| `src/Setup.cs` | Installer and uninstaller (the app is embedded inside it) |
+| `build.ps1` | Builds the icon, the app and the installer |
