@@ -158,6 +158,22 @@ class Bar : Control {
     protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
 }
 
+// Rounded notice box with an info icon and wrapped text.
+class InfoBox : Control {
+    public InfoBox(string text) {
+        Theme.Smooth(this);
+        Text = text; BackColor = Theme.Bg; ForeColor = Theme.Muted; Font = Theme.F(9);
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var p = Theme.Round(new Rectangle(0, 0, Width - 1, Height - 1), 8)) using (var b = new SolidBrush(Theme.Surface)) g.FillPath(b, p);
+        using (var f = new Font("Segoe MDL2 Assets", 11))
+            TextRenderer.DrawText(g, "", f, new Point(14, 13), Theme.Accent, Theme.Surface);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(42, 12, Width - 56, Height - 20), ForeColor, Theme.Surface,
+            TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.Top);
+    }
+}
+
 // Selectable card with a radio dot, title and description.
 class OptionCard : Control {
     readonly string title, detail; bool sel, hover;

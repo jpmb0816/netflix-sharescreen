@@ -42,7 +42,7 @@ static class NetflixShare {
 
 // The app's main window: shows version info and opens Netflix.
 class LauncherForm : ModernForm {
-    public LauncherForm() : base(AppInfo.Name, 460, 320) {
+    public LauncherForm() : base(AppInfo.Name, 460, 374) {
         Controls.Add(new LogoBox(64) { Location = new Point(32, 52) });
         Controls.Add(Lbl(AppInfo.Name, 18, Theme.Text, 110, 52, FontStyle.Bold));
         Controls.Add(Lbl("Netflix in a screenshare-friendly window", 9.5f, Theme.Muted, 113, 90));
@@ -58,7 +58,12 @@ class LauncherForm : ModernForm {
         link.Font = Theme.F(9.5f); link.LinkColor = Theme.Text;
         Controls.Add(link);
 
-        var open = new FlatButton("Open Netflix", true) { Location = new Point(32, 248), Size = new Size(396, 44) };
+        Controls.Add(new InfoBox(
+            "Heads up: video is limited to about 720p. HD and 4K need hardware DRM, which is what causes the black screen.") {
+            Location = new Point(32, 226), Size = new Size(396, 58)
+        });
+
+        var open = new FlatButton("Open Netflix", true) { Location = new Point(32, 302), Size = new Size(396, 44) };
         open.Font = Theme.F(11, FontStyle.Bold);
         open.Click += (s, e) => OpenNetflix();
         Controls.Add(open);

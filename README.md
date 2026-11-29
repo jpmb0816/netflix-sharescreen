@@ -21,7 +21,6 @@ Running the installer again lets you **Repair**, **Update** or **Uninstall**.
 
 ## Using it with Discord
 
-- Share the **Netflix Share window**, not your whole screen, so audio is included.
 - Video is limited to about 720p. Higher quality requires hardware DRM, and that's what causes the black screen.
 - Still black? Open `chrome://settings/system` in the Netflix window, turn off **Use graphics acceleration when available**, and restart the app.
 
