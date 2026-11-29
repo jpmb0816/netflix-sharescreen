@@ -78,4 +78,4 @@ This creates `dist\NetflixShare-Setup.exe` using the C# compiler built into Wind
 
 ## Version
 
-Current version: **1.4.0**, released **November 30, 2026**.
+Current version: **1.4.1**, released **November 30, 2026**.

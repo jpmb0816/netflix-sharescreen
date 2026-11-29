@@ -12,25 +12,33 @@ function New-RoundRect($x, $y, $w, $h, $r) {
 }
 function Pts([float[]]$v) { [Drawing.PointF[]]$(for ($i = 0; $i -lt $v.Count; $i += 2) { New-Object Drawing.PointF $v[$i], $v[$i + 1] }) }
 
-# Original app icon: red gradient tile with a screen and play symbol. Drawn on a 256 grid, scaled to $size.
+# Original app icon: dark tile, red screen with play button, green screen-share badge.
+# Drawn on a 256 grid, scaled to $size.
 function New-Logo([int]$size) {
     $bmp = New-Object Drawing.Bitmap $size, $size
     $g = [Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'HighQuality'
     $g.ScaleTransform($size / 256, $size / 256)
+    function C($r, $gg, $b) { [Drawing.Color]::FromArgb($r, $gg, $b) }
+    function Grad($c1, $c2, $x1, $y1, $x2, $y2) {
+        New-Object Drawing.Drawing2D.LinearGradientBrush (New-Object Drawing.Point $x1, $y1), (New-Object Drawing.Point $x2, $y2), $c1, $c2
+    }
 
-    $tile = New-RoundRect 0 0 255 255 56
-    $grad = New-Object Drawing.Drawing2D.LinearGradientBrush (New-Object Drawing.Point 0, 0), (New-Object Drawing.Point 256, 256), `
-        ([Drawing.Color]::FromArgb(246, 38, 48)), ([Drawing.Color]::FromArgb(140, 4, 12))
-    $g.FillPath($grad, $tile)
+    $tileColor = C 22 22 22
+    $g.FillPath((Grad (C 44 44 44) (C 12 12 12) 0 0 0 256), (New-RoundRect 0 0 255 255 56))   # tile
 
-    $white = [Drawing.Color]::White
-    $pen = New-Object Drawing.Pen $white, 16; $pen.LineJoin = 'Round'
-    $g.DrawPath($pen, (New-RoundRect 44 58 168 116 20))                                     # screen
-    $wb = New-Object Drawing.SolidBrush $white
-    $g.FillPath($wb, (New-RoundRect 116 172 24 22 4))                                        # neck
-    $g.FillPath($wb, (New-RoundRect 84 190 88 16 8))                                         # base
-    $g.FillPolygon($wb, (Pts 112,92, 112,140, 152,116))                                      # play
+    $g.FillPath((Grad (C 246 40 50) (C 160 6 16) 0 40 0 170), (New-RoundRect 32 46 168 118 18)) # screen
+    $red = New-Object Drawing.SolidBrush (C 190 8 18)
+    $g.FillPath($red, (New-RoundRect 104 162 24 20 3))                                          # neck
+    $g.FillPath($red, (New-RoundRect 74 178 84 16 8))                                           # base
+    $g.FillPolygon([Drawing.Brushes]::White, (Pts 98,76, 98,134, 146,105))                      # play
+
+    # screen-share badge: green circle with an upward arrow
+    $g.FillEllipse((New-Object Drawing.SolidBrush $tileColor), 136, 136, 116, 116)              # cut-out ring
+    $g.FillEllipse((Grad (C 52 211 110) (C 20 150 70) 0 146 0 242), 146, 146, 96, 96)
+    $w = [Drawing.Brushes]::White
+    $g.FillPolygon($w, (Pts 194,160, 222,190, 166,190))                                         # arrow head
+    $g.FillPath($w, (New-RoundRect 185 186 18 40 5))                                            # arrow shaft
     $g.Dispose(); $bmp
 }
 
