@@ -13,7 +13,9 @@ using Microsoft.Win32;
 static class Program {
     [STAThread]
     static int Main(string[] args) {
-        bool un = Array.Exists(args, a => a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase));
+        // Uninstall.exe always uninstalls, even when double-clicked without arguments.
+        bool un = Array.Exists(args, a => a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) ||
+            Path.GetFileName(Application.ExecutablePath).Equals("Uninstall.exe", StringComparison.OrdinalIgnoreCase);
         bool quiet = Array.Exists(args, a => a.Equals("/quiet", StringComparison.OrdinalIgnoreCase));
         if (quiet) {
             try { if (un) Installer.Uninstall(false, null); else Installer.Install(true, null); }
@@ -41,12 +43,37 @@ static class Installer {
     static readonly string Profile = Path.Combine(Local, "NetflixShare");
     static readonly string DesktopLink = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppInfo.Name + ".lnk");
     static readonly string StartLink = Path.Combine(Programs, AppInfo.Name + ".lnk");
-    static readonly string AboutLink = Path.Combine(Programs, "About " + AppInfo.Name + ".lnk");
+    static readonly string OldAboutLink = Path.Combine(Programs, "About " + AppInfo.Name + ".lnk"); // from v1.2.0
+
+    // Version currently installed, or null if not installed. Leftover files without a
+    // Settings entry count as an old install, so the installer repairs and re-registers it.
+    public static string InstalledVersion() {
+        using (var k = Registry.CurrentUser.OpenSubKey(RegKey)) {
+            string v = k != null ? k.GetValue("DisplayVersion") as string : null;
+            if (v != null && File.Exists(App)) return v;
+            return File.Exists(App) || File.Exists(DesktopLink) || File.Exists(StartLink) ? "0.0.0" : null;
+        }
+    }
+
+    public static bool HasDesktopLink { get { return File.Exists(DesktopLink); } }
+
+    public static int Compare(string a, string b) {
+        try { return new Version(a).CompareTo(new Version(b)); } catch { return -1; }
+    }
 
     static void Report(Action<string, float> r, string msg, float v) { if (r != null) r(msg, v); }
 
+    // Close the launcher if it's open so its file can be replaced.
+    static void StopRunningApp() {
+        foreach (var p in Process.GetProcessesByName("NetflixShare")) {
+            try { if (p.MainModule.FileName.Equals(App, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); } }
+            catch { }
+        }
+    }
+
     public static void Install(bool desktop, Action<string, float> r) {
         Report(r, "Copying files...", 0.25f);
+        StopRunningApp();
         Directory.CreateDirectory(Dest);
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.exe"))
         using (var f = File.Create(App)) s.CopyTo(f);
@@ -54,9 +81,9 @@ static class Installer {
         if (!self.Equals(Uninst, StringComparison.OrdinalIgnoreCase)) File.Copy(self, Uninst, true);
 
         Report(r, "Creating shortcuts...", 0.55f);
-        Shortcut(StartLink, "", "Watch Netflix in a screenshare-friendly window");
-        Shortcut(AboutLink, "/about", "Version and info");
-        if (desktop) Shortcut(DesktopLink, "", "Watch Netflix in a screenshare-friendly window");
+        if (File.Exists(OldAboutLink)) File.Delete(OldAboutLink);
+        Shortcut(StartLink);
+        if (desktop) Shortcut(DesktopLink);
         else if (File.Exists(DesktopLink)) File.Delete(DesktopLink);
 
         Report(r, "Registering app...", 0.85f);
@@ -78,18 +105,19 @@ static class Installer {
         Report(r, "Finishing up...", 1f);
     }
 
-    static void Shortcut(string path, string args, string desc) {
+    static void Shortcut(string path) {
         dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic l = sh.CreateShortcut(path);
-        l.TargetPath = App; l.Arguments = args; l.WorkingDirectory = Dest;
-        l.IconLocation = App + ",0"; l.Description = desc;
+        l.TargetPath = App; l.WorkingDirectory = Dest;
+        l.IconLocation = App + ",0"; l.Description = "Watch Netflix in a screenshare-friendly window";
         l.Save();
     }
 
     // Returns a note if saved login couldn't be deleted.
     public static string Uninstall(bool wipeProfile, Action<string, float> r) {
         Report(r, "Removing shortcuts...", 0.3f);
-        foreach (var l in new[] { DesktopLink, StartLink, AboutLink }) if (File.Exists(l)) File.Delete(l);
+        StopRunningApp();
+        foreach (var l in new[] { DesktopLink, StartLink, OldAboutLink }) if (File.Exists(l)) File.Delete(l);
 
         Report(r, "Removing app...", 0.6f);
         Registry.CurrentUser.DeleteSubKeyTree(RegKey, false);
@@ -115,38 +143,33 @@ static class Installer {
 }
 
 class SetupForm : ModernForm {
-    readonly bool un;
+    enum Mode { Install, Update, Installed, Downgrade, Uninstall }
+    Mode mode;
+    readonly string installed;
     public bool Removed;
     int stage; // 0 = welcome, 1 = working, 2 = done
     bool opt;
     readonly Panel welcome, progress, done;
-    readonly Toggle optToggle, launchToggle;
+    Toggle optToggle;
+    readonly Toggle launchToggle;
     readonly Label status, doneTitle, doneText;
     readonly Bar bar;
     readonly FlatButton primary, secondary;
 
     public SetupForm(bool uninstall) : base(AppInfo.Name + (uninstall ? " Uninstall" : " Setup"), 560, 400) {
-        un = uninstall;
+        installed = Installer.InstalledVersion();
+        if (uninstall) mode = Mode.Uninstall;
+        else if (installed == null) mode = Mode.Install;
+        else {
+            int c = Installer.Compare(installed, AppInfo.Version);
+            mode = c < 0 ? Mode.Update : c == 0 ? Mode.Installed : Mode.Downgrade;
+        }
+
         Controls.Add(new LogoBox(64) { Location = new Point(32, 56) });
         Controls.Add(Lbl(AppInfo.Name, 20, Theme.Text, 110, 52, FontStyle.Bold));
         Controls.Add(Lbl("Version " + AppInfo.Version + "   •   Released " + AppInfo.Released, 9.5f, Theme.Muted, 113, 96));
 
         welcome = Page();
-        if (!un) {
-            welcome.Controls.Add(Lbl("Watch Netflix with friends on Discord, without the black screen.", 10.5f, Theme.Text, 32, 0, FontStyle.Regular, 496));
-            welcome.Controls.Add(Lbl("INSTALL LOCATION", 8, Theme.Muted, 32, 42, FontStyle.Bold));
-            welcome.Controls.Add(new Label {
-                Text = Installer.Dest, Location = new Point(32, 62), Size = new Size(496, 34), BackColor = Theme.Surface,
-                ForeColor = Theme.Text, Font = Theme.F(9.5f), TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(10, 0, 10, 0), AutoEllipsis = true
-            });
-            optToggle = new Toggle("Create desktop shortcut", true) { Location = new Point(32, 114) };
-        } else {
-            welcome.Controls.Add(Lbl("This will remove Netflix Share and its shortcuts from your PC.", 10.5f, Theme.Text, 32, 0, FontStyle.Regular, 496));
-            optToggle = new Toggle("Also delete saved Netflix login", false) { Location = new Point(32, 46) };
-        }
-        welcome.Controls.Add(optToggle);
-
         progress = Page();
         status = Lbl("Preparing...", 10.5f, Theme.Text, 32, 24);
         bar = new Bar { Location = new Point(32, 60) };
@@ -155,16 +178,16 @@ class SetupForm : ModernForm {
         done = Page();
         doneTitle = Lbl("", 15, Theme.Text, 32, 0, FontStyle.Bold);
         doneText = Lbl("", 10, Theme.Muted, 32, 40, FontStyle.Regular, 496);
-        launchToggle = new Toggle("Launch Netflix Share now", true) { Location = new Point(32, 96), Visible = false };
+        launchToggle = new Toggle("Open Netflix Share now", true) { Location = new Point(32, 96), Visible = false };
         done.Controls.Add(doneTitle); done.Controls.Add(doneText); done.Controls.Add(launchToggle);
 
         Controls.Add(Link(AppInfo.GitHubShort, AppInfo.GitHub, 30, 355));
-        secondary = new FlatButton("Cancel", false) { Location = new Point(300, 344) };
-        primary = new FlatButton(un ? "Uninstall" : "Install", true) { Location = new Point(420, 344) };
-        secondary.Click += (s, e) => Close();
+        secondary = new FlatButton("Cancel", false) { Location = new Point(278, 344) };
+        primary = new FlatButton("", true) { Location = new Point(398, 344), Size = new Size(132, 38) };
+        secondary.Click += OnSecondary;
         primary.Click += OnPrimary;
         Controls.Add(secondary); Controls.Add(primary);
-        ShowPage(welcome);
+        BuildWelcome();
     }
 
     Panel Page() {
@@ -174,7 +197,48 @@ class SetupForm : ModernForm {
 
     void ShowPage(Panel p) { welcome.Visible = p == welcome; progress.Visible = p == progress; done.Visible = p == done; }
 
+    void BuildWelcome() {
+        welcome.Controls.Clear();
+        string msg, prim, sec = "Cancel";
+        switch (mode) {
+            case Mode.Install:
+                msg = "Watch Netflix with friends on Discord, without the black screen."; prim = "Install"; break;
+            case Mode.Update:
+                msg = (installed == "0.0.0" ? "An older or damaged install was found." : "Version " + installed + " is installed.") +
+                    " Update to version " + AppInfo.Version + "?";
+                prim = "Update"; break;
+            case Mode.Installed:
+                msg = AppInfo.Name + " " + installed + " is already installed. Reinstall it to repair, or uninstall it.";
+                prim = "Reinstall"; sec = "Uninstall"; break;
+            case Mode.Downgrade:
+                msg = "A newer version (" + installed + ") is already installed. Continuing will replace it with " + AppInfo.Version + ".";
+                prim = "Install anyway"; break;
+            default:
+                msg = "This will remove Netflix Share and its shortcuts from your PC."; prim = "Uninstall"; break;
+        }
+        welcome.Controls.Add(Lbl(msg, 10.5f, Theme.Text, 32, 0, FontStyle.Regular, 496));
+        if (mode == Mode.Uninstall) {
+            optToggle = new Toggle("Also delete saved Netflix login", false) { Location = new Point(32, 56) };
+        } else {
+            welcome.Controls.Add(Lbl("INSTALL LOCATION", 8, Theme.Muted, 32, 56, FontStyle.Bold));
+            welcome.Controls.Add(new Label {
+                Text = Installer.Dest, Location = new Point(32, 76), Size = new Size(496, 34), BackColor = Theme.Surface,
+                ForeColor = Theme.Text, Font = Theme.F(9.5f), TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(10, 0, 10, 0), AutoEllipsis = true
+            });
+            optToggle = new Toggle("Create desktop shortcut", installed == null || Installer.HasDesktopLink) { Location = new Point(32, 126) };
+        }
+        welcome.Controls.Add(optToggle);
+        primary.Text = prim; secondary.Text = sec;
+        ShowPage(welcome);
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e) { if (stage == 1) e.Cancel = true; base.OnFormClosing(e); }
+
+    void OnSecondary(object sender, EventArgs e) {
+        if (stage == 0 && mode == Mode.Installed) { mode = Mode.Uninstall; BuildWelcome(); return; }
+        Close();
+    }
 
     void OnPrimary(object sender, EventArgs e) {
         if (stage == 2) {
@@ -183,6 +247,7 @@ class SetupForm : ModernForm {
         }
         if (stage != 0) return;
         stage = 1; opt = optToggle.Checked;
+        bool un = mode == Mode.Uninstall;
         primary.Enabled = false; secondary.Visible = false; CloseBtn.Enabled = false;
         ShowPage(progress);
         var t = new Thread(() => {
@@ -203,13 +268,14 @@ class SetupForm : ModernForm {
         stage = 2; primary.Enabled = true; CloseBtn.Enabled = true; primary.Text = "Close";
         if (err != null) {
             doneTitle.Text = "Something went wrong"; doneText.Text = err;
-        } else if (un) {
+        } else if (mode == Mode.Uninstall) {
             Removed = true;
             doneTitle.Text = "Uninstalled";
             doneText.Text = "Netflix Share has been removed from your PC." + (note != null ? "\n\n" + note : "");
         } else {
-            doneTitle.Text = "You're all set";
-            doneText.Text = "Netflix Share is installed. Open it any time from the Start Menu" + (opt ? " or your Desktop." : ".");
+            doneTitle.Text = mode == Mode.Update ? "Updated to " + AppInfo.Version
+                           : mode == Mode.Installed ? "Reinstalled" : "You're all set";
+            doneText.Text = "Open Netflix Share any time from the Start Menu" + (opt ? " or your Desktop." : ".");
             launchToggle.Visible = true; primary.Text = "Finish";
         }
         ShowPage(done);

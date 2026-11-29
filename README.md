@@ -15,20 +15,25 @@ Netflix goes black in screenshares when the browser plays video through hardware
 
 1. Download **`NetflixShare-Setup.exe`** from the latest [Release](../../releases/latest).
 2. Run it and click **Install**. No admin rights are needed.
-3. Open **Netflix Share** from the Desktop or Start Menu and sign in to Netflix the first time.
+3. Open **Netflix Share** from the Desktop or Start Menu. The launcher shows the version, release date and GitHub link. Click **Open Netflix** (or press Enter) and sign in to Netflix the first time.
 
-To see the app's version, release date and GitHub link, open **About Netflix Share** from the Start Menu.
+Running the installer again detects an existing install. It offers **Update** for an older version, **Reinstall** or **Uninstall** for the same version, and warns before replacing a newer version.
 
 If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**. This happens because the installer is not code-signed.
 
 The installer:
 - installs to `%LOCALAPPDATA%\Programs\NetflixShare`
-- adds Start Menu shortcuts (Netflix Share and About Netflix Share) and an optional Desktop shortcut
+- adds a Start Menu shortcut and an optional Desktop shortcut
 - registers the app in **Settings → Apps → Installed apps**
 
 ## Uninstall
 
-Go to **Settings → Apps → Installed apps → Netflix Share → Uninstall**. You'll be asked whether to also delete your saved Netflix login.
+Use any of these:
+- **Settings → Apps → Installed apps → Netflix Share → Uninstall**
+- Run `NetflixShare-Setup.exe` again and choose **Uninstall**
+- Run `Uninstall.exe` in `%LOCALAPPDATA%\Programs\NetflixShare`
+
+You'll be asked whether to also delete your saved Netflix login.
 
 ## Use with Discord
 
@@ -60,11 +65,11 @@ This creates `dist\NetflixShare-Setup.exe` using the C# compiler built into Wind
 | File | Purpose |
 |---|---|
 | `src/AppInfo.cs` | App name, version, release date and GitHub link (update for each release) |
-| `src/NetflixShare.cs` | The app and its About window |
+| `src/NetflixShare.cs` | The app: launcher window that opens Netflix |
 | `src/Setup.cs` | Installer and uninstaller (the app is embedded inside it) |
 | `src/Ui.cs` | Shared modern dark UI (window, buttons, toggles, progress bar) |
-| `build.ps1` | Builds the icon, the app and the installer |
+| `build.ps1` | Draws the app icon, builds the app and the installer |
 
 ## Version
 
-Current version: **1.2.0**, released **November 30, 2026**.
+Current version: **1.3.0**, released **November 30, 2026**.

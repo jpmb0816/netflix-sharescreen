@@ -10,14 +10,10 @@ using System.Windows.Forms;
 
 static class NetflixShare {
     [STAThread]
-    static void Main(string[] args) {
-        if (Array.Exists(args, a => a.Equals("/about", StringComparison.OrdinalIgnoreCase))) {
-            ModernForm.SetProcessDPIAware();
-            Application.EnableVisualStyles();
-            Application.Run(new AboutForm());
-            return;
-        }
-        Launch();
+    static void Main() {
+        ModernForm.SetProcessDPIAware();
+        Application.EnableVisualStyles();
+        Application.Run(new LauncherForm());
     }
 
     public static bool Launch() {
@@ -44,8 +40,9 @@ static class NetflixShare {
     }
 }
 
-class AboutForm : ModernForm {
-    public AboutForm() : base("About " + AppInfo.Name, 460, 300) {
+// The app's main window: shows version info and opens Netflix.
+class LauncherForm : ModernForm {
+    public LauncherForm() : base(AppInfo.Name, 460, 320) {
         Controls.Add(new LogoBox(64) { Location = new Point(32, 52) });
         Controls.Add(Lbl(AppInfo.Name, 18, Theme.Text, 110, 52, FontStyle.Bold));
         Controls.Add(Lbl("Netflix in a screenshare-friendly window", 9.5f, Theme.Muted, 113, 90));
@@ -61,10 +58,17 @@ class AboutForm : ModernForm {
         link.Font = Theme.F(9.5f); link.LinkColor = Theme.Text;
         Controls.Add(link);
 
-        var close = new FlatButton("Close", false) { Location = new Point(188, 240) };
-        var open = new FlatButton("Open Netflix", true) { Location = new Point(306, 240), Size = new Size(122, 38) };
-        close.Click += (s, e) => Close();
-        open.Click += (s, e) => { if (NetflixShare.Launch()) Close(); };
-        Controls.Add(close); Controls.Add(open);
+        var open = new FlatButton("Open Netflix", true) { Location = new Point(32, 248), Size = new Size(396, 44) };
+        open.Font = Theme.F(11, FontStyle.Bold);
+        open.Click += (s, e) => OpenNetflix();
+        Controls.Add(open);
+    }
+
+    void OpenNetflix() { if (NetflixShare.Launch()) Close(); }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys key) {
+        if (key == Keys.Enter) { OpenNetflix(); return true; }
+        if (key == Keys.Escape) { Close(); return true; }
+        return base.ProcessCmdKey(ref msg, key);
     }
 }
